@@ -10,7 +10,6 @@ import { type Response } from 'express';
 import { ExceptionHandlerService } from 'src/engine/core-modules/exception-handler/exception-handler.service';
 import { shouldCaptureException } from 'src/engine/utils/global-exception-handler.util';
 
-// Exceptions thrown before the CORS middleware (e.g. JSON body parsing) would otherwise lack CORS headers
 @Catch()
 export class UnhandledExceptionFilter implements ExceptionFilter {
   constructor(
@@ -24,20 +23,6 @@ export class UnhandledExceptionFilter implements ExceptionFilter {
 
     if (!response.header || response.headersSent) {
       return;
-    }
-
-    // TODO: Check if needed, remove otherwise.
-    // Only when the CORS middleware never ran: overwriting a reflected origin with * would make the browser reject a credentialed request
-    if (!response.getHeader('Access-Control-Allow-Origin')) {
-      response.header('Access-Control-Allow-Origin', '*');
-      response.header(
-        'Access-Control-Allow-Methods',
-        'GET,HEAD,PUT,PATCH,POST,DELETE',
-      );
-      response.header(
-        'Access-Control-Allow-Headers',
-        'Origin, X-Requested-With, Content-Type, Accept',
-      );
     }
 
     const status =
