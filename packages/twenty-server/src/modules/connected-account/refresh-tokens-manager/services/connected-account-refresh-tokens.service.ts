@@ -23,6 +23,9 @@ import { ConnectedAccountTokenEncryptionService } from 'src/engine/metadata-modu
 import { GoogleApiRefreshAccessTokenService } from 'src/modules/connected-account/refresh-tokens-manager/drivers/google/services/google-api-refresh-tokens.service';
 import { MicrosoftApiRefreshAccessTokenService } from 'src/modules/connected-account/refresh-tokens-manager/drivers/microsoft/services/microsoft-api-refresh-tokens.service';
 import { computeAccessTokenRefreshAt } from 'src/modules/connected-account/refresh-tokens-manager/utils/compute-access-token-refresh-at.util';
+import {
+  CONNECTED_ACCOUNT_PROVIDER_VALIDITY_POLICY,
+} from 'src/modules/connected-account/refresh-tokens-manager/utils/connected-account-provider-validity.constant';
 
 // Encrypted and plaintext shapes are modeled separately so they cannot be mixed (#20819)
 export type ConnectedAccountPlaintextTokens = {
@@ -221,41 +224,33 @@ export class ConnectedAccountRefreshTokensService {
   async isAccessTokenStillValid(
     connectedAccount: ConnectedAccountEntity,
   ): Promise<boolean> {
-    switch (connectedAccount.provider) {
-      case ConnectedAccountProvider.GOOGLE:
-      case ConnectedAccountProvider.MICROSOFT:
-      case ConnectedAccountProvider.APP: {
-        // TODO: drive this from the connection provider definition
-        if (
-          connectedAccount.provider === ConnectedAccountProvider.APP &&
-          !isDefined(connectedAccount.refreshToken)
-        ) {
-          return true;
-        }
+    const validityPolicy = CONNECTED_ACCOUNT_PROVIDER_VALIDITY_POLICY[
+      connectedAccount.provider
+    ];
 
-        if (!connectedAccount.lastCredentialsRefreshedAt) {
-          return false;
-        }
-
-        const now = new Date();
-        const accessTokenRefreshAt = computeAccessTokenRefreshAt({
-          accessTokenIssuedAt: connectedAccount.lastCredentialsRefreshedAt,
-          accessTokenExpiresAt: connectedAccount.accessTokenExpiresAt,
-        });
-
-        return isBefore(now, accessTokenRefreshAt);
-      }
-      case ConnectedAccountProvider.IMAP_SMTP_CALDAV:
-      case ConnectedAccountProvider.OIDC:
-      case ConnectedAccountProvider.SAML:
-      case ConnectedAccountProvider.EMAIL_GROUP:
-        return true;
-      default:
-        return assertUnreachable(
-          connectedAccount.provider,
-          `Provider ${connectedAccount.provider} not supported`,
-        );
+    if (validityPolicy === 'immediate') {
+      return true;
     }
+
+    // Token-expiry-based providers (GOOGLE, MICROSOFT, APP) have the special APP case.
+    if (
+      connectedAccount.provider === ConnectedAccountProvider.APP &&
+      !isDefined(connectedAccount.refreshToken)
+    ) {
+      return true;
+    }
+
+    if (!connectedAccount.lastCredentialsRefreshedAt) {
+      return false;
+    }
+
+    const now = new Date();
+    const accessTokenRefreshAt = computeAccessTokenRefreshAt({
+      accessTokenIssuedAt: connectedAccount.lastCredentialsRefreshedAt,
+      accessTokenExpiresAt: connectedAccount.accessTokenExpiresAt,
+    });
+
+    return isBefore(now, accessTokenRefreshAt);
   }
 
   async refreshTokens(
